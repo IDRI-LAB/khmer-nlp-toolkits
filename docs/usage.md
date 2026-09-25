@@ -13,6 +13,8 @@ This document contains detailed usage examples for Khmer NLP Toolkits.
 
 - [Number Processing](#number-processing)
 
+- [Verbalization (TTS Text Normalization)](#verbalization-tts-text-normalization)
+
 - [Commoncrawl Processing](#commoncrawl-processing)
 
 - [Deduplication](#deduplication)
@@ -520,6 +522,84 @@ print(num2text(1231.34))
 ---
 </details>
 
+
+<br>
+
+# Verbalization (TTS Text Normalization)
+
+Convert written Khmer into its spoken form for text-to-speech front-ends: numbers, dates, times, money, measures, percentages, phone numbers, e-mails, codes and the repetition sign `ៗ` are expanded into Khmer words, and punctuation becomes pause markers.
+
+Pipeline: `raw text → CLEAN → TAG + VERBALIZE → REPEAT (ៗ) → PAUSE → SEGMENT (optional)`.
+
+Tagging is span-based: every category is matched against the same input, overlaps are resolved by priority (most specific wins), and all replacements are applied in one pass. So `ថ្ងៃទី 15/07/2026` is read as a date rather than an ordinal followed by a fraction. No new dependencies: numbers are read by `number.num2text`, and word boundaries (for `ៗ` and the optional segment stage) come from `text.word_segment`. Invisible characters are removed with `text.remove_invisible_chars`.
+
+> **Pass raw text.** Do not run `text_cleaner` before `KhmerNormalizer`. `text_cleaner` puts spaces around numbers and punctuation (`$25.50` → `$ 25 . 50`, `9:30` → `9 : 30`), so money, dates, times, fractions, ranges and e-mails are no longer recognized. `KhmerNormalizer` does its own cleaning.
+
+### Available Classes
+
+| Class | Description |
+|---|---|
+| `KhmerNormalizer` | Full pipeline. Callable: `KhmerNormalizer()(text)`. |
+| `Cleaner` | Stage 1: NFC, invisible-character and space cleanup, legacy spellings, repeated diacritics and punctuation. `use_khnormal=True` also applies `text.khnormal`. |
+| `Segmenter` | Stage 4: word segmentation via `text.word_segment` (`"com"` compound, `"mor"` morpheme), or `"regex"` / `"none"`. SSML tags are kept intact. |
+| `categories.*Normalizer` | One class per semiotic category, usable on its own (`.normalize(text)`). |
+
+Supported categories, in priority order: EMAIL, TELEPHONE, DATE, TIME, DURATION, MONEY, PERCENT, MEASURE, FRACTION, RANGE, DECIMAL, ORDINAL, YEAR, ID, CARDINAL. PAUSE and REPEAT run as separate stages.
+
+### Function Details
+
+<details>
+<summary><strong><code>KhmerNormalizer()</code></strong></summary>
+
+| Parameter | Type | Description |
+|---|---|---|
+| `categories` | `list \| None = None` | Category normalizer instances in priority order. `None` uses `DEFAULT_CATEGORIES`. |
+| `cleaner` | `Cleaner \| bool = True` | Clean stage. `False` disables it. |
+| `pause` | `PauseNormalizer \| bool = True` | Pause stage (default: SSML `<break>` tags). `False` disables it. |
+| `segmenter` | `Segmenter \| bool = False` | Segmentation stage (off by default). |
+| `repeat` | `RepeatNormalizer \| bool = True` | Expands `ៗ`. |
+| `decimal_convention` | `"web" \| "official" = "web"` | `"web"`: `.` decimal, `,` thousands. `"official"`: `,` decimal, `.` thousands (MoEYS / CLDR `km`). |
+
+| Method | Returns | Description |
+|---|---|---|
+| `normalize(text)` / `__call__` | `str` | Run the whole pipeline. |
+| `verbalize(text)` | `str` | Tag + verbalize only (no clean/pause/segment). |
+| `tag(text)` | `list[tuple[int, int, str, str]]` | Resolved spans `(start, end, spoken_form, category)`. |
+
+<strong>Example</strong>
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer
+from khmer_nlp_toolkits.verbalize.categories import PauseNormalizer
+
+tn = KhmerNormalizer()
+print(tn("តម្លៃ $25.50 ថ្ងៃទី 15/07/2026។"))
+# តម្លៃ ម្ភៃប្រាំដុល្លារហាសិបសេន ថ្ងៃទីដប់ប្រាំ ខែកក្កដា ឆ្នាំពីរពាន់ម្ភៃប្រាំមួយ <break time="500ms"/>
+
+tn = KhmerNormalizer(pause=PauseNormalizer(mode="preserve"))
+print(tn("ទូរស័ព្ទ 012 345 678"))
+# ទូរស័ព្ទ សូន្យ មួយ ពីរ បី បួន ប្រាំ ប្រាំមួយ ប្រាំពីរ ប្រាំបី
+print(tn("ម៉ោង 9:30 ចម្ងាយ 10km 50%"))
+# ម៉ោងប្រាំបួន សាមសិបនាទី ចម្ងាយ ដប់គីឡូម៉ែត្រ ហាសិបភាគរយ
+print(tn("មានផ្លែឈើផ្សេងៗ"))
+# មានផ្លែឈើផ្សេង ផ្សេង
+print(tn.tag("$25.50"))
+# [(0, 6, 'ម្ភៃប្រាំដុល្លារហាសិបសេន', 'MONEY')]
+```
+---
+</details>
+
+<details>
+<summary><strong><code>PauseNormalizer(mode=...)</code></strong></summary>
+
+| `mode` | Output for `។` / `៖` / `,` |
+|---|---|
+| `"ssml"` (default) | `<break time="500ms"/>` / `300ms` / `200ms` |
+| `"symbolic"` | `\|\|\|` / `\|\|` / `\|` |
+| `"preserve"` | punctuation kept as-is |
+| `"strip"` | replaced by a space |
+---
+</details>
 
 <br>
 

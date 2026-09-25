@@ -32,9 +32,13 @@ pip install khmer_nlp_toolkits
 ```python
 from khmer_nlp_toolkits.text import *
 from khmer_nlp_toolkits.number import num2text
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer
 
 print(num2text(2026))
 # ពីរពាន់ម្ភៃប្រាំមួយ
+
+print(KhmerNormalizer()("តម្លៃ $25.50 ថ្ងៃទី 15/07/2026។"))
+# តម្លៃ ម្ភៃប្រាំដុល្លារហាសិបសេន ថ្ងៃទីដប់ប្រាំ ខែកក្កដា ឆ្នាំពីរពាន់ម្ភៃប្រាំមួយ <break time="500ms"/>
 
 print(anonymizer(("You can contact us by phone at +855 12 345 678, email us at support@example.com, "
 "or visit our website at https://www.example.com anytime.")))
@@ -72,6 +76,12 @@ Khmer NLP Toolkits provides modular utilities and NLP components for Khmer langu
 ### Grapheme-to-Phoneme (G2P) [🔗](https://github.com/IDRI-LAB/khmer-nlp-toolkits/blob/dev/docs/usage.md)
 
 - Khmer text / word to phonemes (IPA, Latin, and a TTS front-end label set)
+
+### Verbalization (TTS Text Normalization) [🔗](https://github.com/IDRI-LAB/khmer-nlp-toolkits/blob/dev/docs/usage.md)
+
+- Span-based verbalizer for 15 semiotic classes (date, time, money, measure, phone, e-mail, ...)
+- Khmer repetition sign (ៗ) expansion
+- Punctuation to SSML / symbolic pauses
 
 ### Deduplication [🔗](https://github.com/IDRI-LAB/khmer-nlp-toolkits/blob/dev/docs/usage.md)
 
