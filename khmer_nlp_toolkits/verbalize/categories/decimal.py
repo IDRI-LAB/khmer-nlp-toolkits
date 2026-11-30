@@ -4,7 +4,8 @@ import re
 
 from .base import BaseNormalizer
 from ..utils.digits import to_int
-from ..utils.number_reader import read_int, read_digits
+from ..utils.number_reader import read_int
+from ..utils.amount import read_fraction
 
 _D = "[0-9០-៩]"  # one Khmer or Arabic digit
 
@@ -14,7 +15,10 @@ class DecimalNormalizer(BaseNormalizer):
 
     category = "DECIMAL"
 
-    def __init__(self, decimal_sep=".", thousands_sep=",", point_word="ក្បៀស"):
+    def __init__(self, decimal_sep=".", thousands_sep=",", point_word="ក្បៀស",
+                 fraction_reading="digits"):
+        # fraction_reading: "digits" (3.25 -> ...ពីរប្រាំ) or "number" (Google: ...ម្ភៃប្រាំ)
+        self.fraction_reading = fraction_reading
         self.decimal_sep = decimal_sep
         self.thousands_sep = thousands_sep
         self.point_word = point_word
@@ -35,4 +39,4 @@ class DecimalNormalizer(BaseNormalizer):
         if self.thousands_sep:
             int_raw = int_raw.replace(self.thousands_sep, "")
         whole = to_int(int_raw) if int_raw else 0
-        return read_int(whole) + self.point_word + read_digits(match.group(2))
+        return read_int(whole) + self.point_word + read_fraction(match.group(2), self.fraction_reading)

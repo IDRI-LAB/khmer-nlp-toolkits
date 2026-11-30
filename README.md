@@ -79,7 +79,8 @@ Khmer NLP Toolkits provides modular utilities and NLP components for Khmer langu
 
 ### Verbalization (TTS Text Normalization) [🔗](https://github.com/IDRI-LAB/khmer-nlp-toolkits/blob/dev/docs/usage.md)
 
-- Span-based verbalizer for 15 semiotic classes (date, time, money, measure, phone, e-mail, ...)
+- Span-based verbalizer: 15 core semiotic classes (date, time, money, measure, phone, e-mail, ...) plus 21 rules ported from Google's Khmer FST grammars (ranges with units, 18 currencies, SI units, month names, URLs, ...)
+- Choose rules with presets (`core` / `default` / `google` / `all`), `enable` / `disable`, per-rule `options`, or `style="google"`
 - Khmer repetition sign (ៗ) expansion
 - Punctuation to SSML / symbolic pauses
 

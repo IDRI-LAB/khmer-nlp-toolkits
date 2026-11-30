@@ -10,6 +10,7 @@ day out of "ថ្ងៃទី 15/07/2026" before DATE could see it, or DECIMAL 
 "25.50" out of "$25.50" before MONEY ran.
 """
 
+from . import rules as _rules
 from .clean import Cleaner
 from .segment import Segmenter
 from .categories import (
@@ -20,7 +21,8 @@ from .categories import (
     RepeatNormalizer,
 )
 
-# most specific first — earlier categories win overlapping spans
+# The original 15 categories ("core" preset), most specific first.
+# Kept for backward compatibility; the full ordered rule list is rules.REGISTRY.
 DEFAULT_CATEGORIES = [
     EmailNormalizer,       # a@b.c must beat ID / CARDINAL
     TelephoneNormalizer,   # long digit runs, beats CARDINAL / RANGE
@@ -51,20 +53,36 @@ class KhmerNormalizer:
         segmenter: "Segmenter | None | bool" = False,
         repeat: "RepeatNormalizer | None | bool" = True,
         decimal_convention: str = "web",
+        rules="default",
+        enable=(),
+        disable=(),
+        style: str = "khmer_tn",
+        options: "dict | None" = None,
     ):
         """decimal_convention:
           "web"      -> "." decimal, "," thousands (dominant in Cambodian
                         web/social text; default)
           "official" -> "," decimal (ក្បៀស), "." thousands, per MoEYS
                         textbooks and the CLDR km locale
+
+        Rule selection (see ``rules.py`` or ``rules_table()``):
+          rules    preset name ("core", "default", "google", "all") or a list
+                   of rule names / presets
+          enable   extra rule names to switch on, e.g. ["acronym", "emoticon"]
+          disable  rule names to switch off, e.g. ["url"]
+          style    "khmer_tn" (default) or "google" (Sodimana et al. 2018
+                   conventions: លើ, ទៅ, 12-hour time with period words, phone
+                   numbers in groups, decimals read as numbers)
+          options  per-rule keyword arguments, e.g.
+                   {"telephone": {"grouping": "groups"}, "emoticon": {"mode": "read"}}
+        categories  an explicit list of normalizer instances; when given, the
+                   selection arguments are ignored.
         """
         if categories is None:
-            categories = []
-            for cls in DEFAULT_CATEGORIES:
-                if cls is DecimalNormalizer and decimal_convention == "official":
-                    categories.append(DecimalNormalizer(decimal_sep=",", thousands_sep="."))
-                else:
-                    categories.append(cls())
+            self.rule_names = _rules.resolve(rules, enable, disable)
+            categories = _rules.build(self.rule_names, style, options, decimal_convention)
+        else:
+            self.rule_names = [getattr(c, "name", c.category.lower()) for c in categories]
         self.categories = list(categories)
         self.repeat = RepeatNormalizer() if repeat is True else (repeat or None)
 
@@ -100,6 +118,12 @@ class KhmerNormalizer:
         """Replace every tagged span with its spoken form (no clean/pause/segment)."""
         out, last = [], 0
         for start, end, rep, _ in self.tag(text):
+            # extension rules may pad a replacement with spaces (symbols,
+            # acronyms, emoticons); drop padding next to existing space/edge
+            if rep[:1] == " " and (start == 0 or text[start - 1].isspace()):
+                rep = rep.lstrip(" ")
+            if rep[-1:] == " " and (end == len(text) or text[end].isspace()):
+                rep = rep.rstrip(" ")
             out.append(text[last:start])
             out.append(rep)
             last = end

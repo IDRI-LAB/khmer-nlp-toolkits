@@ -22,7 +22,8 @@ class MoneyNormalizer(BaseNormalizer):
 
     category = "MONEY"
 
-    def __init__(self):
+    def __init__(self, dollar_word: str = "ដុល្លារ"):
+        self.dollar_word = dollar_word
         self.before = re.compile(
             rf"(?<![A-Za-z0-9០-៩])({_CUR})\s*({_AMT})(?![0-9០-៩])", re.IGNORECASE
         )
@@ -31,9 +32,10 @@ class MoneyNormalizer(BaseNormalizer):
         )
         self.pattern = self.before  # satisfies the base contract
 
-    @staticmethod
-    def _read(amount: str, tok: str) -> str:
+    def _read(self, amount: str, tok: str) -> str:
         cur, sub = _currency(tok)
+        if cur == "ដុល្លារ":
+            cur = self.dollar_word
         amt = khmer_to_arabic(amount).replace(",", "")
         whole_s, _, frac_s = amt.partition(".")
         whole = int(whole_s) if whole_s else 0

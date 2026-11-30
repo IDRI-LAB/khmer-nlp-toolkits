@@ -544,7 +544,7 @@ Tagging is span-based: every category is matched against the same input, overlap
 | `Segmenter` | Stage 4: word segmentation via `text.word_segment` (`"com"` compound, `"mor"` morpheme), or `"regex"` / `"none"`. SSML tags are kept intact. |
 | `categories.*Normalizer` | One class per semiotic category, usable on its own (`.normalize(text)`). |
 
-Supported categories, in priority order: EMAIL, TELEPHONE, DATE, TIME, DURATION, MONEY, PERCENT, MEASURE, FRACTION, RANGE, DECIMAL, ORDINAL, YEAR, ID, CARDINAL. PAUSE and REPEAT run as separate stages.
+There are 36 rules: the 15 core categories (EMAIL, TELEPHONE, DATE, TIME, DURATION, MONEY, PERCENT, MEASURE, FRACTION, RANGE, DECIMAL, ORDINAL, YEAR, ID, CARDINAL) and 21 extensions, most of them ported from Google's Khmer text-normalization grammars (Sodimana et al., SLTU 2018; Apache-2.0, see `verbalize/lexicon/NOTICE`). The extensions add ranges with currency/units/time (`199-483 ដុល្លារ`, `$10-$20`, `8:00-10:00`), 18 currencies and scale words (`€50`, `$5 លាន`), SI units and Khmer unit abbreviations (`48 kHz`, `17 គ.ម./ម៉.`), dates with month names (`15 មករា 2026`), `8h30` and AM/PM times, negative numbers, Roman numerals, URLs and math symbols; acronyms, emoticons, symbols, hashtags and version numbers are opt-in. `print(rules_table())` lists every rule in priority order. PAUSE and REPEAT run as separate stages.
 
 ### Function Details
 
@@ -553,12 +553,17 @@ Supported categories, in priority order: EMAIL, TELEPHONE, DATE, TIME, DURATION,
 
 | Parameter | Type | Description |
 |---|---|---|
-| `categories` | `list \| None = None` | Category normalizer instances in priority order. `None` uses `DEFAULT_CATEGORIES`. |
+| `categories` | `list \| None = None` | Explicit normalizer instances in priority order. When given, `rules`/`enable`/`disable`/`style`/`options` are ignored. |
 | `cleaner` | `Cleaner \| bool = True` | Clean stage. `False` disables it. |
 | `pause` | `PauseNormalizer \| bool = True` | Pause stage (default: SSML `<break>` tags). `False` disables it. |
 | `segmenter` | `Segmenter \| bool = False` | Segmentation stage (off by default). |
 | `repeat` | `RepeatNormalizer \| bool = True` | Expands `ៗ`. |
 | `decimal_convention` | `"web" \| "official" = "web"` | `"web"`: `.` decimal, `,` thousands. `"official"`: `,` decimal, `.` thousands (MoEYS / CLDR `km`). |
+| `rules` | `str \| list = "default"` | Preset (`"core"`, `"default"`, `"google"`, `"all"`) or a list of rule names / presets. Rules always run in priority order. |
+| `enable` | `list = ()` | Rule names to add, e.g. `["acronym", "emoticon"]`. |
+| `disable` | `list = ()` | Rule names to remove, e.g. `["url"]`. |
+| `style` | `"khmer_tn" \| "google" = "khmer_tn"` | `"google"`: Google's reading conventions (fraction `លើ`, range `ទៅ`, 12-hour time with period words, phone numbers in groups, decimals read as numbers). |
+| `options` | `dict \| None = None` | Per-rule settings, e.g. `{"telephone": {"grouping": "groups"}}`. |
 
 | Method | Returns | Description |
 |---|---|---|
@@ -586,6 +591,50 @@ print(tn("មានផ្លែឈើផ្សេងៗ"))
 print(tn.tag("$25.50"))
 # [(0, 6, 'ម្ភៃប្រាំដុល្លារហាសិបសេន', 'MONEY')]
 ```
+---
+</details>
+
+<details>
+<summary><strong>Choosing rules: presets, <code>enable</code>, <code>disable</code>, <code>options</code>, <code>style</code></strong></summary>
+
+| Preset | Rules | What it is |
+|---|---|---|
+| `"core"` | 15 | The original 15 categories (the rule set evaluated in the ACET 2026 paper). |
+| `"default"` | 31 | Core + the safe extensions. Used by `KhmerNormalizer()`. |
+| `"google"` | 35 | Core + every rule ported from Google's grammars. |
+| `"all"` | 36 | Everything, including opt-in rules (acronym, emoticon, symbols, hashtag, version). |
+
+On the 90,304-sentence Khmer TN corpus (rules only), `"default"` raises sentence exact match from 90.94% (`"core"`) to 92.96%, and span macro-F1 from 84.52 to 99.20; no sentence that `"core"` gets right is wrong with `"default"`.
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer, rules_table
+
+print(rules_table())                       # every rule, its category, source and preset
+
+tn = KhmerNormalizer(pause=False)          # "default"
+print(tn("តម្លៃ 199-483 ដុល្លារ"))
+# តម្លៃ មួយរយកៅសិបប្រាំបួនដល់បួនរយប៉ែតសិបបី ដុល្លារ
+print(tn("ថ្ងៃទី 15 មករា 2026 ម៉ោង 8h30"))
+# ថ្ងៃទីដប់ប្រាំ ខែមករា ឆ្នាំពីរពាន់ម្ភៃប្រាំមួយ ម៉ោងប្រាំបី សាមសិបនាទី
+print(tn("€50 ឬ $5 លាន"))
+# ហាសិបអឺរ៉ូ ឬ ប្រាំលានដុល្លារ
+print(tn("ល្បឿន 17 គ.ម./ម៉."))
+# ល្បឿន ដប់ប្រាំពីរគីឡូម៉ែត្រក្នុងមួយម៉ោង
+
+KhmerNormalizer(rules="core", pause=False)("តម្លៃ 199-483 ដុល្លារ")
+# តម្លៃ មួយរយកៅសិបប្រាំបួន-បួនរយប៉ែតសិបបីដុល្លារ
+KhmerNormalizer(enable=["acronym", "emoticon"], pause=False)("គ.ជ.ប. ប្រកាស :)")
+# គ ជ ប ប្រកាស
+KhmerNormalizer(rules=["date", "date_text", "cardinal"], pause=False)("15 មករា 2026 €50")
+# ថ្ងៃទីដប់ប្រាំ ខែមករា ឆ្នាំពីរពាន់ម្ភៃប្រាំមួយ €ហាសិប
+KhmerNormalizer(style="google", pause=False)("3/4 ម៉ោង 13:16")
+# បីលើបួន ម៉ោងមួយ ដប់ប្រាំមួយនាទីរសៀល
+KhmerNormalizer(options={"telephone": {"grouping": "groups"}}, pause=False)("012 345 678")
+# សូន្យ ដប់ពីរ បីរយសែសិបប្រាំ ប្រាំមួយរយចិតសិបប្រាំបី
+```
+
+A misspelled rule, preset or style name raises `ValueError` listing the valid names. Every extension also works on its own, e.g. `MoneyExtNormalizer().normalize("€50")`.
+
 ---
 </details>
 
