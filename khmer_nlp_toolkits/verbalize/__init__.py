@@ -8,6 +8,7 @@ from .normalizer import KhmerNormalizer, DEFAULT_CATEGORIES
 from .clean import Cleaner
 from .segment import Segmenter
 from .rules import rules_table, REGISTRY, PRESETS, STYLES
+from .tagger import NerTagger
 
 __all__ = ["KhmerNormalizer", "DEFAULT_CATEGORIES", "Cleaner", "Segmenter",
-           "rules_table", "REGISTRY", "PRESETS", "STYLES"]
+           "rules_table", "REGISTRY", "PRESETS", "STYLES", "NerTagger"]

@@ -82,6 +82,7 @@ Khmer NLP Toolkits provides modular utilities and NLP components for Khmer langu
 - Span-based verbalizer: 15 core semiotic classes (date, time, money, measure, phone, e-mail, ...) plus 21 rules ported from Google's Khmer FST grammars (ranges with units, 18 currencies, SI units, month names, URLs, ...)
 - Choose rules with presets (`core` / `default` / `google` / `all`), `enable` / `disable`, per-rule `options`, or `style="google"`
 - Your own abbreviations and special cases with a user dictionary (`custom=` dict or .tsv/.csv/.json file, `add_custom()`), plus per-document context dictionaries (`custom_contexts=`, `tn(text, context="medical")`)
+- Optional NER tagger: the spaCy model from Rin et al. (ACET 2026, [RomNeedBoba/khmer-text-normalization](https://github.com/RomNeedBoba/khmer-text-normalization)), off by default (`tagger="spacy"`, needs `pip install khmer_nlp_toolkits[ner]`)
 - Khmer repetition sign (ៗ) expansion
 - Punctuation to SSML / symbolic pauses
 

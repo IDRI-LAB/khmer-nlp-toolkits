@@ -14,6 +14,7 @@ from . import rules as _rules
 from .clean import Cleaner
 from .segment import Segmenter
 from .extensions.custom import CustomNormalizer
+from .tagger import NerTagger, MODES
 from .categories import (
     EmailNormalizer, TelephoneNormalizer, DateNormalizer, TimeNormalizer,
     DurationNormalizer, MoneyNormalizer, PercentNormalizer, MeasureNormalizer,
@@ -61,6 +62,8 @@ class KhmerNormalizer:
         options: "dict | None" = None,
         custom=None,
         custom_contexts: "dict | None" = None,
+        tagger=None,
+        tagger_mode: str = "rules_first",
     ):
         """decimal_convention:
           "web"      -> "." decimal, "," thousands (dominant in Cambodian
@@ -93,6 +96,14 @@ class KhmerNormalizer:
                    "academic": {"Dr.": "បណ្ឌិត"}}, then
                    ``tn(text, context="medical")``. A context's entries win over
                    the always-on ``custom`` entries for that call.
+
+        tagger     optional NER model that proposes spans (needs spaCy):
+                   "spacy" = the bundled model from Rin et al. (ACET 2026), a
+                   path to your own spaCy model, a loaded spaCy pipeline, or a
+                   ``NerTagger``. Off by default.
+        tagger_mode  "rules_first" (default; the model only adds spans no rule
+                   claimed) or "model_first" (the model's spans win, as in the
+                   paper's hybrid). User dictionaries always win over both.
         """
         if categories is None:
             self.rule_names = _rules.resolve(rules, enable, disable)
@@ -103,6 +114,10 @@ class KhmerNormalizer:
         self.repeat = RepeatNormalizer() if repeat is True else (repeat or None)
 
         self.cleaner = Cleaner() if cleaner is True else (cleaner or None)
+        if tagger_mode not in MODES:
+            raise ValueError(f"tagger_mode must be one of {MODES}, got {tagger_mode!r}")
+        self.tagger_mode = tagger_mode
+        self.tagger = NerTagger.make(tagger)
         self.custom = None
         self.custom_contexts = {}
         if custom is not None:
@@ -145,7 +160,7 @@ class KhmerNormalizer:
             target.add_entries(written, replace=replace)
 
     def _active(self, context):
-        """Rules for one call: the context dictionary, the global dictionary, then the built-in rules."""
+        """(user dictionaries, built-in rules) for one call: context dictionary first, then the global one."""
         extra = []
         if context is not None:
             if context not in self.custom_contexts:
@@ -154,7 +169,7 @@ class KhmerNormalizer:
             extra.append(self.custom_contexts[context])
         if self.custom is not None:
             extra.append(self.custom)
-        return extra + self.categories
+        return extra, self.categories
 
     # ------------------------------------------------------------------ #
     def tag(self, text: str, context: "str | None" = None):
@@ -166,7 +181,23 @@ class KhmerNormalizer:
         def overlaps(start: int, end: int) -> bool:
             return any(start < c_end and c_start < end for c_start, c_end, _, _ in claimed)
 
-        for norm in self._active(context):                 # priority order
+        def claim(spans) -> None:
+            for span in spans:
+                if not overlaps(span[0], span[1]):
+                    claimed.append(span)
+
+        dictionaries, rules = self._active(context)
+        self._run_rules(text, dictionaries, overlaps, claimed)   # user dictionaries always win
+        if self.tagger is not None and self.tagger_mode == "model_first":
+            claim(self.tagger.spans(text, rules))
+        self._run_rules(text, rules, overlaps, claimed)          # priority order
+        if self.tagger is not None and self.tagger_mode == "rules_first":
+            claim(self.tagger.spans(text, rules))
+        return sorted(claimed)
+
+    @staticmethod
+    def _run_rules(text, norms, overlaps, claimed) -> None:
+        for norm in norms:
             for pattern, expand in norm.rules():
                 for match in pattern.finditer(text):
                     start, end = match.span()
@@ -179,7 +210,6 @@ class KhmerNormalizer:
                     if rep == match.group(0):                  # declined (e.g. ID)
                         continue
                     claimed.append((start, end, rep, norm.category))
-        return sorted(claimed)
 
     def verbalize(self, text: str, context: "str | None" = None) -> str:
         """Replace every tagged span with its spoken form (no clean/pause/segment)."""

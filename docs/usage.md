@@ -696,6 +696,35 @@ print(tn("Dr. សុខ"))
 </details>
 
 <details>
+<summary><strong>Optional NER tagger: <code>KhmerNormalizer(tagger="spacy", tagger_mode=...)</code></strong></summary>
+
+The toolkit ships the spaCy NER model from the hybrid tag-and-verbalize paper by Rin et al. (ACET 2026) [[5]](#ref-5). The model finds the spans to read out and their category, and the verbalize rules write the spoken form: each model span is snapped to a rule match of the same category, and a span that no rule confirms is dropped. The tagger is off by default and needs spaCy:
+
+```bash
+pip install "khmer_nlp_toolkits[ner]"      # or: pip install "spacy>=3.8.14,<3.9"
+```
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer, NerTagger
+
+tn = KhmerNormalizer(tagger="spacy")                             # rules first (default)
+tn = KhmerNormalizer(tagger="spacy", tagger_mode="model_first")  # the paper's hybrid
+tn = KhmerNormalizer(tagger="path/to/my_spacy_model")            # your own model
+print(tn.tagger.entities("ម៉ោង 8:30 តម្លៃ $25.50"))
+# [(0, 9, 'TIME'), (16, 22, 'MONEY')]
+```
+
+| `tagger_mode` | What happens |
+|---|---|
+| `"rules_first"` (default) | The rules tag the text; the model only adds spans that no rule claimed. |
+| `"model_first"` | The model's spans win; the rules fill in the rest. |
+
+User dictionaries always win over the model. On the paper's 22,613-sentence test split, `rules_first` gives the same output as the rules alone and `model_first` scores lower (see `verbalize/model/ner-spacy/MODEL_CARD.md`), so keep `rules_first` unless the model helps on your own data. The model was trained on CC BY-NC 4.0 data: non-commercial use only.
+
+---
+</details>
+
+<details>
 <summary><strong><code>PauseNormalizer(mode=...)</code></strong></summary>
 
 | `mode` | Output for `។` / `៖` / `,` |
@@ -1430,3 +1459,5 @@ print(filepath)
 <a id="ref-4"></a>
 [4] Vichet Chea, Ye Kyaw Thu, Chenchen Ding, Masao Utiyama, Andrew Finch, and Eiichiro Sumita. Khmer word segmentation using conditional random fields. Khmer Natural Language Processing, 2015
 
+<a id="ref-5"></a>
+[5] Pichphyrom Rin, Sokkong Lean, Rathana Pin, Soklong Him, and Sotheara Leang. 2026. A Hybrid Tag-and-Verbalize Framework for Khmer Text Normalization in Text-to-Speech. ACET 2026. Code, data and model: https://github.com/RomNeedBoba/khmer-text-normalization

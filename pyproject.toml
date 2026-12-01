@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 dynamic = ["dependencies"]
 
+[project.optional-dependencies]
+ner = ["spacy>=3.8.14,<3.9"]
+
 [project.urls]
 Homepage = "https://github.com/IDRI-LAB/khmer-nlp-toolkits"
 Documentation = "https://IDRI-LAB.github.io/khmer-nlp-toolkits/"
@@ -27,5 +30,7 @@ khmer_nlp_toolkits = [
     "transliterate/model/*.bin",
     "g2p/model/*.fst",
     "verbalize/lexicon/NOTICE",
-    "verbalize/lexicon/LICENSE-APACHE-2.0"
+    "verbalize/lexicon/LICENSE-APACHE-2.0",
+    "verbalize/model/ner-spacy/*",
+    "verbalize/model/ner-spacy/*/*"
 ]
