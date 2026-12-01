@@ -13,6 +13,7 @@ day out of "ថ្ងៃទី 15/07/2026" before DATE could see it, or DECIMAL 
 from . import rules as _rules
 from .clean import Cleaner
 from .segment import Segmenter
+from .extensions.custom import CustomNormalizer
 from .categories import (
     EmailNormalizer, TelephoneNormalizer, DateNormalizer, TimeNormalizer,
     DurationNormalizer, MoneyNormalizer, PercentNormalizer, MeasureNormalizer,
@@ -58,6 +59,8 @@ class KhmerNormalizer:
         disable=(),
         style: str = "khmer_tn",
         options: "dict | None" = None,
+        custom=None,
+        custom_contexts: "dict | None" = None,
     ):
         """decimal_convention:
           "web"      -> "." decimal, "," thousands (dominant in Cambodian
@@ -77,6 +80,19 @@ class KhmerNormalizer:
                    {"telephone": {"grouping": "groups"}, "emoticon": {"mode": "read"}}
         categories  an explicit list of normalizer instances; when given, the
                    selection arguments are ignored.
+
+        custom     your own dictionary of written -> spoken forms (abbreviations,
+                   names, codes ...). A dict, a list of (written, spoken) pairs,
+                   a .tsv / .csv / .json file path, or a CustomNormalizer. These
+                   entries win over every built-in rule and are always on.
+                   Add more later with ``add_custom()``. Each written form must
+                   be unique: two different meanings for one form raise ValueError.
+        custom_contexts  named dictionaries that are only used when asked for,
+                   for abbreviations that mean different things in different
+                   documents: {"medical": {"Dr.": "វេជ្ជបណ្ឌិត"},
+                   "academic": {"Dr.": "បណ្ឌិត"}}, then
+                   ``tn(text, context="medical")``. A context's entries win over
+                   the always-on ``custom`` entries for that call.
         """
         if categories is None:
             self.rule_names = _rules.resolve(rules, enable, disable)
@@ -87,19 +103,70 @@ class KhmerNormalizer:
         self.repeat = RepeatNormalizer() if repeat is True else (repeat or None)
 
         self.cleaner = Cleaner() if cleaner is True else (cleaner or None)
+        self.custom = None
+        self.custom_contexts = {}
+        if custom is not None:
+            self.add_custom(custom)
+        for ctx_name, ctx_entries in (custom_contexts or {}).items():
+            self.add_custom(ctx_entries, context=ctx_name)
         self.pause = PauseNormalizer() if pause is True else (pause or None)
         self.segmenter = Segmenter() if segmenter is True else (segmenter or None)
 
+    def add_custom(self, written, spoken: "str | None" = None, context: "str | None" = None,
+                   replace: bool = False) -> None:
+        """Add user dictionary entries, which win over every built-in rule.
+
+        add_custom("CADT", "បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា")   # one entry
+        add_custom({"ស.ភ.ក.": "...", "Dr.": "វេជ្ជបណ្ឌិត"})         # a dict
+        add_custom("my_abbreviations.tsv")                          # a file
+        add_custom({"Dr.": "បណ្ឌិត"}, context="academic")           # only for tn(text, context="academic")
+
+        A written form already in the same dictionary with a different spoken
+        form raises ValueError, unless ``replace=True``.
+        """
+        if isinstance(written, CustomNormalizer):
+            if context is None:
+                self.custom = written
+                self.rule_names = ["custom"] + [n for n in self.rule_names if n != "custom"]
+            else:
+                self.custom_contexts[context] = written
+            return
+        target = self.custom if context is None else self.custom_contexts.get(context)
+        if target is None:
+            target = CustomNormalizer(key_cleaner=self.cleaner)
+            if context is None:
+                self.custom = target
+                self.rule_names = ["custom"] + self.rule_names
+            else:
+                self.custom_contexts[context] = target
+        if spoken is not None:
+            target.add_entry(written, spoken, replace=replace)
+        else:
+            target.add_entries(written, replace=replace)
+
+    def _active(self, context):
+        """Rules for one call: the context dictionary, the global dictionary, then the built-in rules."""
+        extra = []
+        if context is not None:
+            if context not in self.custom_contexts:
+                known = ", ".join(sorted(self.custom_contexts)) or "none"
+                raise ValueError(f"unknown context {context!r}; available: {known}")
+            extra.append(self.custom_contexts[context])
+        if self.custom is not None:
+            extra.append(self.custom)
+        return extra + self.categories
+
     # ------------------------------------------------------------------ #
-    def tag(self, text: str):
+    def tag(self, text: str, context: "str | None" = None):
         """Return resolved, non-overlapping spans:
-        [(start, end, replacement, category), ...] sorted by start."""
+        [(start, end, replacement, category), ...] sorted by start.
+        ``context`` names a dictionary from ``custom_contexts`` to use as well."""
         claimed: "list[tuple[int, int, str, str]]" = []
 
         def overlaps(start: int, end: int) -> bool:
             return any(start < c_end and c_start < end for c_start, c_end, _, _ in claimed)
 
-        for norm in self.categories:                       # priority order
+        for norm in self._active(context):                 # priority order
             for pattern, expand in norm.rules():
                 for match in pattern.finditer(text):
                     start, end = match.span()
@@ -114,10 +181,10 @@ class KhmerNormalizer:
                     claimed.append((start, end, rep, norm.category))
         return sorted(claimed)
 
-    def verbalize(self, text: str) -> str:
+    def verbalize(self, text: str, context: "str | None" = None) -> str:
         """Replace every tagged span with its spoken form (no clean/pause/segment)."""
         out, last = [], 0
-        for start, end, rep, _ in self.tag(text):
+        for start, end, rep, _ in self.tag(text, context):
             # extension rules may pad a replacement with spaces (symbols,
             # acronyms, emoticons); drop padding next to existing space/edge
             if rep[:1] == " " and (start == 0 or text[start - 1].isspace()):
@@ -131,11 +198,11 @@ class KhmerNormalizer:
         return "".join(out)
 
     # ------------------------------------------------------------------ #
-    def normalize(self, text: str) -> str:
+    def normalize(self, text: str, context: "str | None" = None) -> str:
         """Run the whole pipeline on `text`."""
         if self.cleaner is not None:
             text = self.cleaner(text)                      # 1 CLEAN
-        text = self.verbalize(text)                        # 2 TAG + 3 VERBALIZE
+        text = self.verbalize(text, context)               # 2 TAG + 3 VERBALIZE
         if self.repeat is not None:
             text = self.repeat.normalize(text)             # ៗ duplication
         if self.pause is not None:

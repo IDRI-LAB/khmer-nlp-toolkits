@@ -2,6 +2,7 @@
 (Sodimana et al., SLTU 2018). See verbalize/rules.py for selection."""
 
 from .base import ExtRule
+from .custom import CustomNormalizer, load_custom
 from .measure_ext import MeasureExtNormalizer
 from .money_ext import MoneyExtNormalizer
 from .ranges import RangeUnitNormalizer, RatioNormalizer, DimensionNormalizer
@@ -18,7 +19,7 @@ from .text_ext import (
 )
 
 __all__ = [
-    "ExtRule", "MeasureExtNormalizer", "MoneyExtNormalizer", "RangeUnitNormalizer",
+    "ExtRule", "CustomNormalizer", "load_custom", "MeasureExtNormalizer", "MoneyExtNormalizer", "RangeUnitNormalizer",
     "RatioNormalizer", "DimensionNormalizer", "DateTextNormalizer",
     "TimeExtNormalizer", "DurationExtNormalizer", "YearSpanNormalizer",
     "MinusSignNormalizer", "DotThousandsNormalizer", "DigitsNormalizer",

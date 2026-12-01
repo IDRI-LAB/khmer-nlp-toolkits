@@ -639,6 +639,63 @@ A misspelled rule, preset or style name raises `ValueError` listing the valid na
 </details>
 
 <details>
+<summary><strong>Your own abbreviations and special cases: <code>custom=</code> / <code>add_custom()</code></strong></summary>
+
+Add a user dictionary of written forms and how to say them: abbreviations, names, product codes, or any case the built-in rules read differently from how you want. Your entries win over every built-in rule.
+
+| Input form | Example |
+|---|---|
+| dict | `{"CADT": "បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា"}` |
+| list of pairs | `[("Dr.", "វេជ្ជបណ្ឌិត"), ("COVID-19", "កូវីដដប់ប្រាំបួន")]` |
+| `.tsv` / `.txt` file | one entry per line: `written<TAB>spoken`; blank lines and `#` comments are skipped |
+| `.csv` file | `written,spoken` (the spoken part may contain commas) |
+| `.json` file | `{"written": "spoken", ...}` |
+| `CustomNormalizer` | `CustomNormalizer(entries, case_sensitive=False)` to ignore letter case |
+
+How entries match:
+- The longest entry wins when two overlap (`ក.ម.ក.` before `ក.ម.`).
+- An entry that starts or ends with a Latin letter or digit only matches a whole token: `CADT` does not match inside `CADTX`, and `$5` does not match inside `$50`.
+- An entry that starts or ends in Khmer script matches wherever it appears, since Khmer has no spaces between words. Prefer entries with dots (`គ.ជ.ប.`) over bare letters that also occur inside words.
+- Entries are cleaned like the input (for example, `ឲ្យ` is matched as `ឱ្យ`).
+
+Each written form must be unique within one dictionary. If the same form is given two different spoken forms, you get a `ValueError` that names both entries (with file line numbers). An exact repeat is ignored. To change an existing entry on purpose, use `add_custom(..., replace=True)`.
+
+When an abbreviation means different things in different documents, don't put both meanings in one list. Give each meaning its own **context dictionary** and choose the context per call. A context's entries win over the always-on `custom` entries for that call; without `context=`, only `custom` is used.
+
+```python
+tn = KhmerNormalizer(
+    pause=False,
+    custom={"CADT": "បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា"},           # always on
+    custom_contexts={
+        "medical": {"Dr.": "វេជ្ជបណ្ឌិត"},
+        "academic": {"Dr.": "បណ្ឌិត"},
+    },
+)
+tn("Dr. សុខ", context="medical")    # វេជ្ជបណ្ឌិត សុខ
+tn("Dr. សុខ", context="academic")   # បណ្ឌិត សុខ
+tn("Dr. សុខ")                       # Dr. សុខ  (no context: left as is)
+tn.add_custom("legal_abbreviations.tsv", context="legal")   # add a context later
+```
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer
+
+tn = KhmerNormalizer(pause=False, custom={"CADT": "បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា"})
+print(tn("និស្សិត CADT ចំនួន 50 នាក់"))
+# និស្សិត បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា ចំនួន ហាសិប នាក់
+
+tn.add_custom("Dr.", "វេជ្ជបណ្ឌិត")           # one entry
+tn.add_custom("my_abbreviations.tsv")          # a whole file
+print(tn("Dr. សុខ"))
+# វេជ្ជបណ្ឌិត សុខ
+```
+
+`tag()` reports these spans with the category `CUSTOM`.
+
+---
+</details>
+
+<details>
 <summary><strong><code>PauseNormalizer(mode=...)</code></strong></summary>
 
 | `mode` | Output for `។` / `៖` / `,` |
