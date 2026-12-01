@@ -122,10 +122,13 @@ class KhmerNormalizer:
         self.custom_contexts = {}
         if custom is not None:
             self.add_custom(custom)
-        for ctx_name, ctx_entries in (custom_contexts or {}).items():
-            self.add_custom(ctx_entries, context=ctx_name)
+        self._add_contexts(custom_contexts or {})
         self.pause = PauseNormalizer() if pause is True else (pause or None)
         self.segmenter = Segmenter() if segmenter is True else (segmenter or None)
+
+    def _add_contexts(self, contexts: dict) -> None:
+        for name, entries in contexts.items():
+            self.add_custom(entries, context=name)
 
     def add_custom(self, written, spoken: "str | None" = None, context: "str | None" = None,
                    replace: bool = False) -> None:
