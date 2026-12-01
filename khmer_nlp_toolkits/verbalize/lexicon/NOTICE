@@ -10,10 +10,10 @@ text-normalization grammars in Google's "language-resources" repository:
     Licensed under the Apache License, Version 2.0
     (full text: LICENSE-APACHE-2.0 in this folder)
 
-Described in: K. Sodimana, P. De Silva, R. Sproat, A. Wattanadilokcahtkun,
-C. Li, S. Sarin, B. Hin, M. Prasad, M. Boonchu, S. Tang, F. Hoffman,
-"Text Normalization for Bangla, Khmer, Nepali, Javanese, Sinhala, and
-Sundanese Text-to-Speech Systems", SLTU 2018.
+Described in: K. Sodimana, P. De Silva, R. Sproat, T. Wattanavekin,
+A. Gutkin, K. Pipatsrisawat, "Text Normalization for Bangla, Khmer, Nepali,
+Javanese, Sinhala and Sundanese Text-to-Speech Systems", SLTU 2018,
+pp. 147-151, doi:10.21437/SLTU.2018-31.
 
 Not from Google (written for khmer_tn, IDRI/CADT, and released here under the
 toolkit's MIT license): the core rules in verbalize/categories/, the rule

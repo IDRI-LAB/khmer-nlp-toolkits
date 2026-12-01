@@ -544,7 +544,7 @@ Tagging is span-based: every category is matched against the same input, overlap
 | `Segmenter` | Stage 4: word segmentation via `text.word_segment` (`"com"` compound, `"mor"` morpheme), or `"regex"` / `"none"`. SSML tags are kept intact. |
 | `categories.*Normalizer` | One class per semiotic category, usable on its own (`.normalize(text)`). |
 
-There are 36 rules: the 15 core categories (EMAIL, TELEPHONE, DATE, TIME, DURATION, MONEY, PERCENT, MEASURE, FRACTION, RANGE, DECIMAL, ORDINAL, YEAR, ID, CARDINAL) and 21 extensions, most of them ported from Google's Khmer text-normalization grammars (Sodimana et al., SLTU 2018; Apache-2.0, see `verbalize/lexicon/NOTICE`). The extensions add ranges with currency/units/time (`199-483 ដុល្លារ`, `$10-$20`, `8:00-10:00`), 18 currencies and scale words (`€50`, `$5 លាន`), SI units and Khmer unit abbreviations (`48 kHz`, `17 គ.ម./ម៉.`), dates with month names (`15 មករា 2026`), `8h30` and AM/PM times, negative numbers, Roman numerals, URLs and math symbols; acronyms, emoticons, symbols, hashtags and version numbers are opt-in. `print(rules_table())` lists every rule in priority order. PAUSE and REPEAT run as separate stages.
+There are 36 rules: the 15 core categories (EMAIL, TELEPHONE, DATE, TIME, DURATION, MONEY, PERCENT, MEASURE, FRACTION, RANGE, DECIMAL, ORDINAL, YEAR, ID, CARDINAL) and 21 extensions, most of them ported from Google's Khmer text-normalization grammars (Sodimana et al., SLTU 2018 [[6]](#ref-6); Apache-2.0, see `verbalize/lexicon/NOTICE`). The extensions add ranges with currency/units/time (`199-483 ដុល្លារ`, `$10-$20`, `8:00-10:00`), 18 currencies and scale words (`€50`, `$5 លាន`), SI units and Khmer unit abbreviations (`48 kHz`, `17 គ.ម./ម៉.`), dates with month names (`15 មករា 2026`), `8h30` and AM/PM times, negative numbers, Roman numerals, URLs and math symbols; acronyms, emoticons, symbols, hashtags and version numbers are opt-in. `print(rules_table())` lists every rule in priority order. PAUSE and REPEAT run as separate stages.
 
 ### Function Details
 
@@ -1461,3 +1461,6 @@ print(filepath)
 
 <a id="ref-5"></a>
 [5] Pichphyrom Rin, Sokkong Lean, Rathana Pin, Soklong Him, and Sotheara Leang. 2026. A Hybrid Tag-and-Verbalize Framework for Khmer Text Normalization in Text-to-Speech. ACET 2026. Code, data and model: https://github.com/RomNeedBoba/khmer-text-normalization
+
+<a id="ref-6"></a>
+[6] Keshan Sodimana, Pasindu De Silva, Richard Sproat, Theeraphol Wattanavekin, Alexander Gutkin, and Knot Pipatsrisawat. 2018. Text Normalization for Bangla, Khmer, Nepali, Javanese, Sinhala and Sundanese Text-to-Speech Systems. In Proc. 6th Workshop on Spoken Language Technologies for Under-Resourced Languages (SLTU 2018), pages 147–151. doi:10.21437/SLTU.2018-31. Grammars: https://github.com/google/language-resources (km/textnorm, Apache-2.0)
