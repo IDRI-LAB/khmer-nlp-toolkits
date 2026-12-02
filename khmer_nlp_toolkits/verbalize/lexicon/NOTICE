@@ -1,0 +1,26 @@
+The word lists in khmer_nlp_toolkits/verbalize/lexicon/google_km.py and the
+rules in khmer_nlp_toolkits/verbalize/extensions/ (datetime_ext.py, measure_ext.py, money_ext.py,
+numbers_ext.py, ranges.py, text_ext.py) are adapted from the Khmer
+text-normalization grammars in Google's "language-resources" repository:
+
+    https://github.com/google/language-resources  (km/textnorm/)
+    commit a90601024f07ab7e96c911243324e0adeb16da96
+
+    Copyright 2018 Google LLC
+    Licensed under the Apache License, Version 2.0
+    (full text: LICENSE-APACHE-2.0 in this folder)
+
+Described in: K. Sodimana, P. De Silva, R. Sproat, T. Wattanavekin,
+A. Gutkin, K. Pipatsrisawat, "Text Normalization for Bangla, Khmer, Nepali,
+Javanese, Sinhala and Sundanese Text-to-Speech Systems", SLTU 2018,
+pp. 147-151, doi:10.21437/SLTU.2018-31.
+
+Not from Google (written for khmer_tn, IDRI/CADT, and released here under the
+toolkit's MIT license): the core rules in verbalize/categories/, the rule
+registry (verbalize/rules.py), YearSpanNormalizer, and every word-list line
+marked "khmer_tn:".
+
+Changes from the original: the Thrax/FST rules were re-implemented as Python
+regular expressions; word lists were converted from .tsv/.txt/.grm string
+maps to Python dicts; a few spellings were aligned with khmer_tn's existing
+conventions (see comments marked "khmer_tn:" in google_km.py).

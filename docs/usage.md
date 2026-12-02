@@ -13,6 +13,8 @@ This document contains detailed usage examples for Khmer NLP Toolkits.
 
 - [Number Processing](#number-processing)
 
+- [Verbalization (TTS Text Normalization)](#verbalization-tts-text-normalization)
+
 - [Commoncrawl Processing](#commoncrawl-processing)
 
 - [Deduplication](#deduplication)
@@ -520,6 +522,219 @@ print(num2text(1231.34))
 ---
 </details>
 
+
+<br>
+
+# Verbalization (TTS Text Normalization)
+
+Convert written Khmer into its spoken form for text-to-speech front-ends: numbers, dates, times, money, measures, percentages, phone numbers, e-mails, codes and the repetition sign `ៗ` are expanded into Khmer words, and punctuation becomes pause markers.
+
+Pipeline: `raw text → CLEAN → TAG + VERBALIZE → REPEAT (ៗ) → PAUSE → SEGMENT (optional)`.
+
+Tagging is span-based: every category is matched against the same input, overlaps are resolved by priority (most specific wins), and all replacements are applied in one pass. So `ថ្ងៃទី 15/07/2026` is read as a date rather than an ordinal followed by a fraction. No new dependencies: numbers are read by `number.num2text`, and word boundaries (for `ៗ` and the optional segment stage) come from `text.word_segment`. Invisible characters are removed with `text.remove_invisible_chars`.
+
+> **Pass raw text.** Do not run `text_cleaner` before `KhmerNormalizer`. `text_cleaner` puts spaces around numbers and punctuation (`$25.50` → `$ 25 . 50`, `9:30` → `9 : 30`), so money, dates, times, fractions, ranges and e-mails are no longer recognized. `KhmerNormalizer` does its own cleaning.
+
+### Available Classes
+
+| Class | Description |
+|---|---|
+| `KhmerNormalizer` | Full pipeline. Callable: `KhmerNormalizer()(text)`. |
+| `Cleaner` | Stage 1: NFC, invisible-character and space cleanup, legacy spellings, repeated diacritics and punctuation. `use_khnormal=True` also applies `text.khnormal`. |
+| `Segmenter` | Stage 4: word segmentation via `text.word_segment` (`"com"` compound, `"mor"` morpheme), or `"regex"` / `"none"`. SSML tags are kept intact. |
+| `categories.*Normalizer` | One class per semiotic category, usable on its own (`.normalize(text)`). |
+
+There are 36 rules: the 15 core categories (EMAIL, TELEPHONE, DATE, TIME, DURATION, MONEY, PERCENT, MEASURE, FRACTION, RANGE, DECIMAL, ORDINAL, YEAR, ID, CARDINAL) and 21 extensions, most of them ported from Google's Khmer text-normalization grammars (Sodimana et al., SLTU 2018 [[6]](#ref-6); Apache-2.0, see `verbalize/lexicon/NOTICE`). The extensions add ranges with currency/units/time (`199-483 ដុល្លារ`, `$10-$20`, `8:00-10:00`), 18 currencies and scale words (`€50`, `$5 លាន`), SI units and Khmer unit abbreviations (`48 kHz`, `17 គ.ម./ម៉.`), dates with month names (`15 មករា 2026`), `8h30` and AM/PM times, negative numbers, Roman numerals, URLs and math symbols; acronyms, emoticons, symbols, hashtags and version numbers are opt-in. `print(rules_table())` lists every rule in priority order. PAUSE and REPEAT run as separate stages.
+
+### Function Details
+
+<details>
+<summary><strong><code>KhmerNormalizer()</code></strong></summary>
+
+| Parameter | Type | Description |
+|---|---|---|
+| `categories` | `list \| None = None` | Explicit normalizer instances in priority order. When given, `rules`/`enable`/`disable`/`style`/`options` are ignored. |
+| `cleaner` | `Cleaner \| bool = True` | Clean stage. `False` disables it. |
+| `pause` | `PauseNormalizer \| bool = True` | Pause stage (default: SSML `<break>` tags). `False` disables it. |
+| `segmenter` | `Segmenter \| bool = False` | Segmentation stage (off by default). |
+| `repeat` | `RepeatNormalizer \| bool = True` | Expands `ៗ`. |
+| `decimal_convention` | `"web" \| "official" = "web"` | `"web"`: `.` decimal, `,` thousands. `"official"`: `,` decimal, `.` thousands (MoEYS / CLDR `km`). |
+| `rules` | `str \| list = "default"` | Preset (`"core"`, `"default"`, `"google"`, `"all"`) or a list of rule names / presets. Rules always run in priority order. |
+| `enable` | `list = ()` | Rule names to add, e.g. `["acronym", "emoticon"]`. |
+| `disable` | `list = ()` | Rule names to remove, e.g. `["url"]`. |
+| `style` | `"khmer_tn" \| "google" = "khmer_tn"` | `"google"`: Google's reading conventions (fraction `លើ`, range `ទៅ`, 12-hour time with period words, phone numbers in groups, decimals read as numbers). |
+| `options` | `dict \| None = None` | Per-rule settings, e.g. `{"telephone": {"grouping": "groups"}}`. |
+
+| Method | Returns | Description |
+|---|---|---|
+| `normalize(text)` / `__call__` | `str` | Run the whole pipeline. |
+| `verbalize(text)` | `str` | Tag + verbalize only (no clean/pause/segment). |
+| `tag(text)` | `list[tuple[int, int, str, str]]` | Resolved spans `(start, end, spoken_form, category)`. |
+
+<strong>Example</strong>
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer
+from khmer_nlp_toolkits.verbalize.categories import PauseNormalizer
+
+tn = KhmerNormalizer()
+print(tn("តម្លៃ $25.50 ថ្ងៃទី 15/07/2026។"))
+# តម្លៃ ម្ភៃប្រាំដុល្លារហាសិបសេន ថ្ងៃទីដប់ប្រាំ ខែកក្កដា ឆ្នាំពីរពាន់ម្ភៃប្រាំមួយ <break time="500ms"/>
+
+tn = KhmerNormalizer(pause=PauseNormalizer(mode="preserve"))
+print(tn("ទូរស័ព្ទ 012 345 678"))
+# ទូរស័ព្ទ សូន្យ មួយ ពីរ បី បួន ប្រាំ ប្រាំមួយ ប្រាំពីរ ប្រាំបី
+print(tn("ម៉ោង 9:30 ចម្ងាយ 10km 50%"))
+# ម៉ោងប្រាំបួន សាមសិបនាទី ចម្ងាយ ដប់គីឡូម៉ែត្រ ហាសិបភាគរយ
+print(tn("មានផ្លែឈើផ្សេងៗ"))
+# មានផ្លែឈើផ្សេង ផ្សេង
+print(tn.tag("$25.50"))
+# [(0, 6, 'ម្ភៃប្រាំដុល្លារហាសិបសេន', 'MONEY')]
+```
+---
+</details>
+
+<details>
+<summary><strong>Choosing rules: presets, <code>enable</code>, <code>disable</code>, <code>options</code>, <code>style</code></strong></summary>
+
+| Preset | Rules | What it is |
+|---|---|---|
+| `"core"` | 15 | The original 15 categories (the rule set evaluated in the ACET 2026 paper). |
+| `"default"` | 31 | Core + the safe extensions. Used by `KhmerNormalizer()`. |
+| `"google"` | 35 | Core + every rule ported from Google's grammars. |
+| `"all"` | 36 | Everything, including opt-in rules (acronym, emoticon, symbols, hashtag, version). |
+
+On the 90,304-sentence Khmer TN corpus (rules only), `"default"` raises sentence exact match from 90.94% (`"core"`) to 92.96%, and span macro-F1 from 84.52 to 99.20; no sentence that `"core"` gets right is wrong with `"default"`.
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer, rules_table
+
+print(rules_table())                       # every rule, its category, source and preset
+
+tn = KhmerNormalizer(pause=False)          # "default"
+print(tn("តម្លៃ 199-483 ដុល្លារ"))
+# តម្លៃ មួយរយកៅសិបប្រាំបួនដល់បួនរយប៉ែតសិបបី ដុល្លារ
+print(tn("ថ្ងៃទី 15 មករា 2026 ម៉ោង 8h30"))
+# ថ្ងៃទីដប់ប្រាំ ខែមករា ឆ្នាំពីរពាន់ម្ភៃប្រាំមួយ ម៉ោងប្រាំបី សាមសិបនាទី
+print(tn("€50 ឬ $5 លាន"))
+# ហាសិបអឺរ៉ូ ឬ ប្រាំលានដុល្លារ
+print(tn("ល្បឿន 17 គ.ម./ម៉."))
+# ល្បឿន ដប់ប្រាំពីរគីឡូម៉ែត្រក្នុងមួយម៉ោង
+
+KhmerNormalizer(rules="core", pause=False)("តម្លៃ 199-483 ដុល្លារ")
+# តម្លៃ មួយរយកៅសិបប្រាំបួន-បួនរយប៉ែតសិបបីដុល្លារ
+KhmerNormalizer(enable=["acronym", "emoticon"], pause=False)("គ.ជ.ប. ប្រកាស :)")
+# គ ជ ប ប្រកាស
+KhmerNormalizer(rules=["date", "date_text", "cardinal"], pause=False)("15 មករា 2026 €50")
+# ថ្ងៃទីដប់ប្រាំ ខែមករា ឆ្នាំពីរពាន់ម្ភៃប្រាំមួយ €ហាសិប
+KhmerNormalizer(style="google", pause=False)("3/4 ម៉ោង 13:16")
+# បីលើបួន ម៉ោងមួយ ដប់ប្រាំមួយនាទីរសៀល
+KhmerNormalizer(options={"telephone": {"grouping": "groups"}}, pause=False)("012 345 678")
+# សូន្យ ដប់ពីរ បីរយសែសិបប្រាំ ប្រាំមួយរយចិតសិបប្រាំបី
+```
+
+A misspelled rule, preset or style name raises `ValueError` listing the valid names. Every extension also works on its own, e.g. `MoneyExtNormalizer().normalize("€50")`.
+
+---
+</details>
+
+<details>
+<summary><strong>Your own abbreviations and special cases: <code>custom=</code> / <code>add_custom()</code></strong></summary>
+
+Add a user dictionary of written forms and how to say them: abbreviations, names, product codes, or any case the built-in rules read differently from how you want. Your entries win over every built-in rule.
+
+| Input form | Example |
+|---|---|
+| dict | `{"CADT": "បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា"}` |
+| list of pairs | `[("Dr.", "វេជ្ជបណ្ឌិត"), ("COVID-19", "កូវីដដប់ប្រាំបួន")]` |
+| `.tsv` / `.txt` file | one entry per line: `written<TAB>spoken`; blank lines and `#` comments are skipped |
+| `.csv` file | `written,spoken` (the spoken part may contain commas) |
+| `.json` file | `{"written": "spoken", ...}` |
+| `CustomNormalizer` | `CustomNormalizer(entries, case_sensitive=False)` to ignore letter case |
+
+How entries match:
+- The longest entry wins when two overlap (`ក.ម.ក.` before `ក.ម.`).
+- An entry that starts or ends with a Latin letter or digit only matches a whole token: `CADT` does not match inside `CADTX`, and `$5` does not match inside `$50`.
+- An entry that starts or ends in Khmer script matches wherever it appears, since Khmer has no spaces between words. Prefer entries with dots (`គ.ជ.ប.`) over bare letters that also occur inside words.
+- Entries are cleaned like the input (for example, `ឲ្យ` is matched as `ឱ្យ`).
+
+Each written form must be unique within one dictionary. If the same form is given two different spoken forms, you get a `ValueError` that names both entries (with file line numbers). An exact repeat is ignored. To change an existing entry on purpose, use `add_custom(..., replace=True)`.
+
+When an abbreviation means different things in different documents, don't put both meanings in one list. Give each meaning its own **context dictionary** and choose the context per call. A context's entries win over the always-on `custom` entries for that call; without `context=`, only `custom` is used.
+
+```python
+tn = KhmerNormalizer(
+    pause=False,
+    custom={"CADT": "បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា"},           # always on
+    custom_contexts={
+        "medical": {"Dr.": "វេជ្ជបណ្ឌិត"},
+        "academic": {"Dr.": "បណ្ឌិត"},
+    },
+)
+tn("Dr. សុខ", context="medical")    # វេជ្ជបណ្ឌិត សុខ
+tn("Dr. សុខ", context="academic")   # បណ្ឌិត សុខ
+tn("Dr. សុខ")                       # Dr. សុខ  (no context: left as is)
+tn.add_custom("legal_abbreviations.tsv", context="legal")   # add a context later
+```
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer
+
+tn = KhmerNormalizer(pause=False, custom={"CADT": "បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា"})
+print(tn("និស្សិត CADT ចំនួន 50 នាក់"))
+# និស្សិត បណ្ឌិត្យសភាបច្ចេកវិទ្យាឌីជីថលកម្ពុជា ចំនួន ហាសិប នាក់
+
+tn.add_custom("Dr.", "វេជ្ជបណ្ឌិត")           # one entry
+tn.add_custom("my_abbreviations.tsv")          # a whole file
+print(tn("Dr. សុខ"))
+# វេជ្ជបណ្ឌិត សុខ
+```
+
+`tag()` reports these spans with the category `CUSTOM`.
+
+---
+</details>
+
+<details>
+<summary><strong>Optional NER tagger: <code>KhmerNormalizer(tagger="spacy", tagger_mode=...)</code></strong></summary>
+
+The toolkit ships the spaCy NER model from the hybrid tag-and-verbalize paper by Rin et al. (ACET 2026) [[5]](#ref-5). The model finds the spans to read out and their category, and the verbalize rules write the spoken form: each model span is snapped to a rule match of the same category, and a span that no rule confirms is dropped. The tagger is off by default and needs spaCy:
+
+```bash
+pip install "khmer_nlp_toolkits[ner]"      # or: pip install "spacy>=3.8.14,<3.9"
+```
+
+```python
+from khmer_nlp_toolkits.verbalize import KhmerNormalizer, NerTagger
+
+tn = KhmerNormalizer(tagger="spacy")                             # rules first (default)
+tn = KhmerNormalizer(tagger="spacy", tagger_mode="model_first")  # the paper's hybrid
+tn = KhmerNormalizer(tagger="path/to/my_spacy_model")            # your own model
+print(tn.tagger.entities("ម៉ោង 8:30 តម្លៃ $25.50"))
+# [(0, 9, 'TIME'), (16, 22, 'MONEY')]
+```
+
+| `tagger_mode` | What happens |
+|---|---|
+| `"rules_first"` (default) | The rules tag the text; the model only adds spans that no rule claimed. |
+| `"model_first"` | The model's spans win; the rules fill in the rest. |
+
+User dictionaries always win over the model. On the paper's 22,613-sentence test split, `rules_first` gives the same output as the rules alone and `model_first` scores lower (see `verbalize/model/ner-spacy/MODEL_CARD.md`), so keep `rules_first` unless the model helps on your own data. The model was trained on CC BY-NC 4.0 data: non-commercial use only.
+
+---
+</details>
+
+<details>
+<summary><strong><code>PauseNormalizer(mode=...)</code></strong></summary>
+
+| `mode` | Output for `។` / `៖` / `,` |
+|---|---|
+| `"ssml"` (default) | `<break time="500ms"/>` / `300ms` / `200ms` |
+| `"symbolic"` | `\|\|\|` / `\|\|` / `\|` |
+| `"preserve"` | punctuation kept as-is |
+| `"strip"` | replaced by a space |
+---
+</details>
 
 <br>
 
@@ -1244,3 +1459,8 @@ print(filepath)
 <a id="ref-4"></a>
 [4] Vichet Chea, Ye Kyaw Thu, Chenchen Ding, Masao Utiyama, Andrew Finch, and Eiichiro Sumita. Khmer word segmentation using conditional random fields. Khmer Natural Language Processing, 2015
 
+<a id="ref-5"></a>
+[5] Pichphyrom Rin, Sokkong Lean, Rathana Pin, Soklong Him, and Sotheara Leang. 2026. A Hybrid Tag-and-Verbalize Framework for Khmer Text Normalization in Text-to-Speech. ACET 2026. Code, data and model: https://github.com/RomNeedBoba/khmer-text-normalization
+
+<a id="ref-6"></a>
+[6] Keshan Sodimana, Pasindu De Silva, Richard Sproat, Theeraphol Wattanavekin, Alexander Gutkin, and Knot Pipatsrisawat. 2018. Text Normalization for Bangla, Khmer, Nepali, Javanese, Sinhala and Sundanese Text-to-Speech Systems. In Proc. 6th Workshop on Spoken Language Technologies for Under-Resourced Languages (SLTU 2018), pages 147–151. doi:10.21437/SLTU.2018-31. Grammars: https://github.com/google/language-resources (km/textnorm, Apache-2.0)
